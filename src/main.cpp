@@ -7,6 +7,7 @@
 #include <memory>
 #include <string>
 #include <thread>
+#include <unordered_set>
 
 #include "Game.h"
 #include "Solver.h"
@@ -30,7 +31,7 @@ struct Options {
 void usage() {
     std::puts(
         "usage: snake [options]\n"
-        "  --solver NAME   hamiltonian (default), greedy, or human\n"
+        "  --solver NAME   hamiltonian (default), greedy, onestep, or human\n"
         "  --size WxH      board size (default 16x12)\n"
         "  --delay MS      milliseconds per tick when drawing (default 40)\n"
         "  --seed N        random seed for apple placement\n"
@@ -81,32 +82,42 @@ template <typename F>
 Game playHeadless(Solver& solver, int w, int h, std::uint32_t seed, F onFrame) {
     Game game(w, h, seed, solver.startCells(w, h));
     onFrame(game);
-    // A game that has not eaten for this long is going in circles.
-    const long stallLimit = 8L * game.cells();
-    long sinceEat = 0;
+    // All solvers are deterministic and the apple only moves when eaten, so
+    // if the snake's body repeats a position before the next apple, it will
+    // repeat it forever. Stop there and report the game as stuck.
+    std::unordered_set<std::string> seen;
     int len = game.length();
-    while (game.status() == Status::Running && sinceEat < stallLimit) {
+    while (game.status() == Status::Running) {
         game.advance(solver.next(game));
         onFrame(game);
-        if (game.length() != len) len = game.length(), sinceEat = 0;
-        else ++sinceEat;
+        if (game.length() != len) {
+            len = game.length();
+            seen.clear();
+        }
+        std::string key;
+        for (Point p : game.body()) key += static_cast<char>(game.index(p) & 0xff), key += static_cast<char>(game.index(p) >> 8);
+        if (!seen.insert(std::move(key)).second) break;
     }
     return game;
 }
 
 int benchmark(const Options& o) {
     auto solver = makeSolver(o.solver, o.width, o.height);
-    if (!solver) throw std::invalid_argument("benchmark needs --solver hamiltonian or greedy");
-    int wins = 0;
+    if (!solver) throw std::invalid_argument("benchmark needs a computer solver");
+    int wins = 0, crashes = 0, loops = 0;
     long totalSteps = 0;
     double totalFill = 0;
     for (int g = 0; g < o.games; ++g) {
         Game game = playHeadless(*solver, o.width, o.height, o.seed + g, [](const Game&) {});
         if (game.status() == Status::Won) ++wins, totalSteps += game.steps();
+        else if (game.status() == Status::Lost) ++crashes;
+        else ++loops;
         totalFill += double(game.length()) / game.cells();
     }
     std::printf("%s on %dx%d, %d games\n", solver->name().c_str(), o.width, o.height, o.games);
     std::printf("  won:              %d/%d (%.1f%%)\n", wins, o.games, 100.0 * wins / o.games);
+    std::printf("  crashed:          %d\n", crashes);
+    std::printf("  stuck looping:    %d\n", loops);
     std::printf("  avg board filled: %.1f%%\n", 100.0 * totalFill / o.games);
     if (wins) std::printf("  avg ticks to win: %ld\n", totalSteps / wins);
     return 0;
@@ -114,7 +125,7 @@ int benchmark(const Options& o) {
 
 int record(const Options& o) {
     auto solver = makeSolver(o.solver, o.width, o.height);
-    if (!solver) throw std::invalid_argument("--record needs --solver hamiltonian or greedy");
+    if (!solver) throw std::invalid_argument("--record needs a computer solver");
     std::ofstream out(o.record);
     if (!out) throw std::runtime_error("cannot write " + o.record);
     out << o.width << ' ' << o.height << '\n';

@@ -50,6 +50,17 @@ public:
     std::string name() const override { return "greedy"; }
 };
 
+// The per-move rule: for each of the three moves, (1) is the cell safe,
+// (2) after taking it can the head still reach the tail, and (3) among the
+// moves that pass, take the one with the shortest path to the apple. If none
+// keeps the tail reachable, take the safe move with the most room.
+// Looks only one move ahead. NOT guaranteed to win.
+class OneStepSolver : public Solver {
+public:
+    Dir next(const Game& game) override;
+    std::string name() const override { return "onestep"; }
+};
+
 std::unique_ptr<Solver> makeSolver(const std::string& name, int width, int height);
 
 }  // namespace snake

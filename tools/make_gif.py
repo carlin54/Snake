@@ -117,7 +117,7 @@ def main():
         elif last and result == "lost":
             caption = f"crashed at length {len(body)}/{cells}"
         elif last and result == "stalled":
-            caption = f"stuck looping at length {len(body)}/{cells}"
+            caption = f"stuck in a loop: {len(body)}/{cells}"
         else:
             caption = f"length {len(body):>3}/{cells}   tick {k}"
         images.append(render(w, h, cycle, apple, body, args.cell, bar, font, caption, won))

@@ -147,9 +147,55 @@ Dir GreedySolver::next(const Game& game) {
     return best;
 }
 
+Dir OneStepSolver::next(const Game& game) {
+    const int w = game.width(), h = game.height();
+    const auto& body = game.body();
+    const Point head = game.head();
+    std::deque<Point> withoutTail(body.begin(), body.end() - 1);
+    Grid now = gridFor(w, h, withoutTail);
+
+    Dir best = Dir::Up, fallback = Dir::Up;
+    int bestDist = std::numeric_limits<int>::max(), bestRoom = -1;
+    bool found = false;
+    for (Dir d : kAllDirs) {
+        Point p = step(head, d);
+        // 1. Safe: on the board and not the body (the tail is leaving).
+        if (!now.in(p) || now.blocked[now.idx(p)]) continue;
+        bool eat = game.apple() && *game.apple() == p;
+        std::deque<Point> after = moved(body, p, eat);
+
+        // Room left after the move, for the fallback.
+        Grid g = gridFor(w, h, std::deque<Point>(after.begin() + 1, after.end()));
+        std::vector<int> reach = bfs(g, p);
+        int room = static_cast<int>(std::count_if(reach.begin(), reach.end(), [](int v) { return v >= 0; }));
+        if (room > bestRoom) bestRoom = room, fallback = d;
+
+        // 2. Can the head still reach the tail? In this game a snake grows on
+        // the tick it eats: the tail stays put for that one tick, and
+        // `after` already leaves it in place. From then on the tail moves
+        // every tick, so no growth is pending and any path to it is long
+        // enough. (With delayed growth, where k apples are still being
+        // digested, the path would need to be longer than k.)
+        if (!canReachTail(w, h, after)) continue;
+
+        // 3. Shortest path from here to the apple.
+        int dist = std::numeric_limits<int>::max() - 1;
+        if (eat) {
+            dist = 0;
+        } else if (game.apple()) {
+            Grid a = gridFor(w, h, std::deque<Point>(after.begin(), after.end() - 1));
+            int d2 = bfs(a, *game.apple(), p)[a.idx(p)];
+            if (d2 >= 0) dist = d2;
+        }
+        if (dist < bestDist) bestDist = dist, best = d, found = true;
+    }
+    return found ? best : fallback;
+}
+
 std::unique_ptr<Solver> makeSolver(const std::string& name, int width, int height) {
     if (name == "hamiltonian") return std::make_unique<HamiltonianSolver>(width, height);
     if (name == "greedy") return std::make_unique<GreedySolver>();
+    if (name == "onestep") return std::make_unique<OneStepSolver>();
     return nullptr;
 }
 

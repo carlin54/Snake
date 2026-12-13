@@ -67,33 +67,48 @@ then follows the cycle. This doesn't affect safety, only speed. Measured over
 
 ## Why not just chase the apple?
 
-The intuitive approach is: take the shortest path to the apple, but only if
-the snake could still reach its own tail afterwards; otherwise follow the
-tail until it's safe. That's the idea the first version of this project was
-heading towards, and it's included here as the `greedy` solver.
+The intuitive rule, and the idea this project started from, is to look at
+each of the three moves and ask:
+
+1. Is the cell safe?
+2. After taking it, can the head still reach the tail?
+3. Of the moves that pass, which has the shortest path to the apple?
+
+This is the `onestep` solver. A second version, `greedy`, plans further: it
+only takes the shortest path to the apple if the head could still reach the
+tail after *eating*, and otherwise chases its tail while staying away from
+the apple.
 
 <p align="center">
-  <img src="docs/greedy.gif" alt="The greedy solver getting stuck at 92/100" width="200">
+  <img src="docs/onestep.gif" alt="The one-step solver circling forever at 45/100" width="200">
 </p>
 
-It plays well early, but it gives no guarantee. "Can I reach my tail?" is
-checked against a frozen snapshot, and late in the game the snake walls the
-apple into a pocket it can never safely enter, then circles forever (above:
-stuck at 92/100). Over many games:
+Neither ever crashed: the tail check does its job. They fail differently:
+they get **stuck in a loop**. Near the apple there's one move that would cut
+the head off from the tail, so the rule rejects it. The snake swings round
+its own body, arrives back in exactly the same position, gets rejected again,
+and circles forever (above: stuck at 45/100 with the apple in plain view).
+Every solver here is deterministic and the apple only moves when eaten, so
+once the snake's position repeats it will repeat forever. The benchmark
+detects that exact repeat rather than guessing with a timeout.
 
-| Board | Solver      | Games won      | Average board filled |
-|-------|-------------|---------------:|---------------------:|
-| 10x10 | hamiltonian | **500 / 500**  | 100%                 |
-| 10x10 | greedy      | 118 / 500      | 74%                  |
-| 20x20 | hamiltonian | **100 / 100**  | 100%                 |
-| 20x20 | greedy      | 5 / 100        | 48%                  |
+| Board | Solver      | Won           | Crashed | Stuck in a loop | Average board filled |
+|-------|-------------|--------------:|--------:|----------------:|---------------------:|
+| 10x10 | hamiltonian | **500 / 500** | 0       | 0               | 100%                 |
+| 10x10 | greedy      | 118 / 500     | 0       | 382             | 74%                  |
+| 10x10 | onestep     | 26 / 500      | 0       | 474             | 46%                  |
+| 20x20 | hamiltonian | **100 / 100** | 0       | 0               | 100%                 |
+| 20x20 | greedy      | 6 / 100       | 0       | 94              | 48%                  |
+| 20x20 | onestep     | 1 / 100       | 0       | 99              | 28%                  |
 
-The greedy numbers are for this implementation; better-tuned versions of the
-heuristic win more often, but the approach itself has no guarantee.
+A stricter tail check can't fix this, because it only rejects more moves. The
+problem is that the rule only protects against dying, not against making no
+progress. Better-tuned versions of these heuristics win more often, but
+nothing about them guarantees a win.
 
-Safety doesn't cost speed here either. On the games greedy does win, it
-averages about 1,800 ticks on 10x10 and 25,000 on 20x20, against 1,440 and
-20,800 for the Hamiltonian solver.
+Safety doesn't cost speed either. On the games greedy does win, it averages
+about 1,800 ticks on 10x10 and 25,500 on 20x20, against 1,440 and 20,800 for
+the Hamiltonian solver.
 
 ## How sure is "always wins"?
 
@@ -114,14 +129,14 @@ cmake -S . -B build
 cmake --build build
 ./build/snake                       # watch the solver on a 16x12 board
 ./build/snake --solver human        # play it yourself (arrow keys or WASD, q quits)
-./build/snake --solver greedy --size 10x10
+./build/snake --solver onestep --size 10x10
 ```
 
 Options:
 
 | Option          | Meaning                                                       |
 |-----------------|---------------------------------------------------------------|
-| `--solver NAME` | `hamiltonian` (default), `greedy`, or `human`                 |
+| `--solver NAME` | `hamiltonian` (default), `greedy`, `onestep`, or `human`      |
 | `--size WxH`    | board size (default `16x12`)                                  |
 | `--delay MS`    | milliseconds per tick when drawing (default 40)               |
 | `--seed N`      | seed for apple placement, for reproducible games              |
@@ -145,8 +160,8 @@ Pillow, and ffmpeg.
 ./build/snake --size 10x10 --seed 3 --record /tmp/h.txt
 python3 tools/make_gif.py /tmp/h.txt docs/hamiltonian.gif
 
-./build/snake --solver greedy --size 10x10 --seed 8 --record /tmp/g.txt
-python3 tools/make_gif.py /tmp/g.txt docs/greedy.gif --cell 20 --speedup 6
+./build/snake --solver onestep --size 10x10 --seed 4 --record /tmp/o.txt
+python3 tools/make_gif.py /tmp/o.txt docs/onestep.gif --cell 20
 ```
 
 ## Layout
@@ -155,7 +170,7 @@ python3 tools/make_gif.py /tmp/g.txt docs/greedy.gif --cell 20 --speedup 6
 src/Game.*               rules: movement, growth, collisions, apple placement
 src/Solver.h             solver interface
 src/HamiltonianSolver.cpp  the guaranteed solver
-src/GreedySolver.cpp     the shortest-path-plus-tail-check baseline
+src/GreedySolver.cpp     the greedy and onestep baselines
 src/Terminal.*           ANSI rendering and raw keyboard input
 src/main.cpp             command line: watch, play, benchmark, record
 tests/test_solvers.cpp   cycle validity, game rules, "always wins" checks
@@ -168,4 +183,5 @@ Started in 2015 as an ncurses Snake with a recursive path-to-apple search.
 That version never got working: the path search had no guard against
 revisiting cells, and it didn't build on current compilers. It was rewritten
 in 2026 around the Hamiltonian-cycle solver, keeping the original
-path-to-apple-then-check-the-tail idea as the `greedy` baseline.
+check-the-tail-then-head-for-the-apple idea as the `onestep` and `greedy`
+baselines.
