@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <deque>
 #include <limits>
+#include <optional>
 #include <queue>
 
 #include "Solver.h"
@@ -74,6 +75,40 @@ std::vector<Point> shortestPath(const Grid& g, Point head, Point target) {
     return path;
 }
 
+// Shortest path, stretched by repeatedly replacing a step a->b with a
+// detour a->a'->b'->b through two free cells beside it. The standard
+// approximation: exact longest paths are NP-hard.
+std::vector<Point> longestPathApprox(const Grid& g, Point head, Point target, std::optional<Point> avoid) {
+    std::vector<Point> path = shortestPath(g, head, target);
+    if (path.empty()) return path;
+    path.insert(path.begin(), head);
+    std::vector<bool> used(g.w * g.h, false);
+    for (Point p : path) used[g.idx(p)] = true;
+    auto free = [&](Point p) {
+        return g.in(p) && !g.blocked[g.idx(p)] && !used[g.idx(p)] && !(avoid && *avoid == p);
+    };
+    bool grew = true;
+    while (grew) {
+        grew = false;
+        for (std::size_t i = 0; i + 1 < path.size(); ++i) {
+            Point a = path[i], b = path[i + 1];
+            bool horizontal = a.y == b.y;
+            for (int side : {-1, 1}) {
+                Point off = horizontal ? Point{0, side} : Point{side, 0};
+                Point a2{a.x + off.x, a.y + off.y}, b2{b.x + off.x, b.y + off.y};
+                if (free(a2) && free(b2)) {
+                    path.insert(path.begin() + i + 1, {a2, b2});
+                    used[g.idx(a2)] = used[g.idx(b2)] = true;
+                    grew = true;
+                    break;
+                }
+            }
+        }
+    }
+    path.erase(path.begin());
+    return path;
+}
+
 bool canReachTail(int w, int h, const std::deque<Point>& body) {
     if (body.size() < 2) return true;
     Grid g = gridFor(w, h, body);
@@ -112,6 +147,13 @@ Dir GreedySolver::next(const Game& game) {
                 sim = moved(sim, path[i], i + 1 == path.size());
             if (canReachTail(w, h, sim)) return dirTo(path.front());
         }
+    }
+
+    // 3a (safepath): follow the longest path to the tail we can find, to
+    // stall while the body moves out of the way.
+    if (longestTail_ && body.size() >= 2) {
+        std::vector<Point> path = longestPathApprox(now, head, game.tail(), game.apple());
+        if (!path.empty()) return dirTo(path.front());
     }
 
     // 3: chase the tail, staying away from the apple.
@@ -195,6 +237,7 @@ Dir OneStepSolver::next(const Game& game) {
 std::unique_ptr<Solver> makeSolver(const std::string& name, int width, int height) {
     if (name == "hamiltonian") return std::make_unique<HamiltonianSolver>(width, height);
     if (name == "greedy") return std::make_unique<GreedySolver>();
+    if (name == "safepath") return std::make_unique<GreedySolver>(true);
     if (name == "onestep") return std::make_unique<OneStepSolver>();
     return nullptr;
 }

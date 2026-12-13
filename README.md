@@ -74,10 +74,11 @@ each of the three moves and ask:
 2. After taking it, can the head still reach the tail?
 3. Of the moves that pass, which has the shortest path to the apple?
 
-This is the `onestep` solver. A second version, `greedy`, plans further: it
-only takes the shortest path to the apple if the head could still reach the
-tail after *eating*, and otherwise chases its tail while staying away from
-the apple.
+This is the `onestep` solver. Two more versions plan further. Both only take
+the shortest path to the apple if the head could still reach the tail after
+*eating* it. Otherwise `greedy` chases its tail while staying away from the
+apple, and `safepath` follows the longest path to its tail it can find, to
+stall while the body moves out of the way.
 
 <p align="center">
   <img src="docs/onestep.gif" alt="The one-step solver circling forever at 45/100" width="200">
@@ -97,9 +98,17 @@ detects that exact repeat rather than guessing with a timeout.
 | 10x10 | hamiltonian | **500 / 500** | 0       | 0               | 100%                 |
 | 10x10 | greedy      | 118 / 500     | 0       | 382             | 74%                  |
 | 10x10 | onestep     | 26 / 500      | 0       | 474             | 46%                  |
+| 10x10 | safepath    | 119 / 500     | 0       | 381             | 96%                  |
 | 20x20 | hamiltonian | **100 / 100** | 0       | 0               | 100%                 |
 | 20x20 | greedy      | 6 / 100       | 0       | 94              | 48%                  |
 | 20x20 | onestep     | 1 / 100       | 0       | 99              | 28%                  |
+| 20x20 | safepath    | 2 / 100       | 0       | 98              | 98%                  |
+
+`safepath` gets much further, typically to 93-98% of the board, and then
+fails the same way. With a handful of isolated empty cells left, chasing the
+tail locks the snake into a lap of its own body that doesn't pass through the
+apple. There's no room left to detour, so that lap repeats forever. That's
+exactly what a Hamiltonian cycle prevents: its lap goes through every cell.
 
 A stricter tail check can't fix this, because it only rejects more moves.
 In a quick experiment (not kept in the code), requiring the tail to be at
@@ -140,7 +149,7 @@ Options:
 
 | Option          | Meaning                                                       |
 |-----------------|---------------------------------------------------------------|
-| `--solver NAME` | `hamiltonian` (default), `greedy`, `onestep`, or `human`      |
+| `--solver NAME` | `hamiltonian` (default), `greedy`, `safepath`, `onestep`, or `human` |
 | `--size WxH`    | board size (default `16x12`)                                  |
 | `--delay MS`    | milliseconds per tick when drawing (default 40)               |
 | `--seed N`      | seed for apple placement, for reproducible games              |
@@ -174,7 +183,7 @@ python3 tools/make_gif.py /tmp/o.txt docs/onestep.gif --cell 20
 src/Game.*               rules: movement, growth, collisions, apple placement
 src/Solver.h             solver interface
 src/HamiltonianSolver.cpp  the guaranteed solver
-src/GreedySolver.cpp     the greedy and onestep baselines
+src/GreedySolver.cpp     the greedy, safepath and onestep baselines
 src/Terminal.*           ANSI rendering and raw keyboard input
 src/main.cpp             command line: watch, play, benchmark, record
 tests/test_solvers.cpp   cycle validity, game rules, "always wins" checks
@@ -187,5 +196,5 @@ Started in 2015 as an ncurses Snake with a recursive path-to-apple search.
 That version never got working: the path search had no guard against
 revisiting cells, and it didn't build on current compilers. It was rewritten
 in 2026 around the Hamiltonian-cycle solver, keeping the original
-check-the-tail-then-head-for-the-apple idea as the `onestep` and `greedy`
-baselines.
+check-the-tail-then-head-for-the-apple idea as the `onestep`, `greedy` and
+`safepath` baselines.

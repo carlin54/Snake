@@ -44,10 +44,18 @@ private:
 // The obvious heuristic: take the shortest path to the apple if the snake
 // could still reach its own tail after eating; otherwise chase the tail.
 // Usually gets far, but is NOT guaranteed to win.
+//
+// With `longestTail`, the "safepath" variant: when the apple isn't safe,
+// follow the longest path to the tail it can find instead of the move
+// furthest from the apple.
 class GreedySolver : public Solver {
 public:
+    explicit GreedySolver(bool longestTail = false) : longestTail_(longestTail) {}
     Dir next(const Game& game) override;
-    std::string name() const override { return "greedy"; }
+    std::string name() const override { return longestTail_ ? "safepath" : "greedy"; }
+
+private:
+    bool longestTail_;
 };
 
 // The per-move rule: for each of the three moves, (1) is the cell safe,
