@@ -101,7 +101,11 @@ detects that exact repeat rather than guessing with a timeout.
 | 20x20 | greedy      | 6 / 100       | 0       | 94              | 48%                  |
 | 20x20 | onestep     | 1 / 100       | 0       | 99              | 28%                  |
 
-A stricter tail check can't fix this, because it only rejects more moves. The
+A stricter tail check can't fix this, because it only rejects more moves.
+In a quick experiment (not kept in the code), requiring the tail to be at
+least 2 or 3 steps away after each move cut 10x10 wins to 21 and 1 out of
+500, and started causing crashes: when every move fails the check, the
+fallback picks one anyway, and it is often fatal. The
 problem is that the rule only protects against dying, not against making no
 progress. Better-tuned versions of these heuristics win more often, but
 nothing about them guarantees a win.
